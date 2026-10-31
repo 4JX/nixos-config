@@ -3,6 +3,7 @@
   self,
   pkgs,
   config,
+  lib,
   ...
 }:
 
@@ -79,7 +80,7 @@ in
 
     virtualisation = {
       virtualbox = {
-        enable = true;
+        enable = lib.warn "Enable me when https://nixpkgs-tracker.ocfox.me/?pr=594659 lands" false;
         # enableExtensionPack = true;
         enableKvm = false;
       };

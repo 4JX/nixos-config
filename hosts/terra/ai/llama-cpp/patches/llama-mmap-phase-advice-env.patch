@@ -1,10 +1,10 @@
 diff --git a/include/llama.h b/include/llama.h
-index 4ea2f13..6aa1b12 100644
+index 9cc17a8..4314579 100644
 --- a/include/llama.h
 +++ b/include/llama.h
-@@ -473,6 +473,12 @@ extern "C" {
-         LLAMA_MODEL_KV_OVERRIDE_TYPE_STR,
-     };
+@@ -497,6 +497,12 @@ extern "C" {
+ 
+     LLAMA_API const char * llama_version(void);
  
 +    enum llama_mmap_advice {
 +        LLAMA_MMAP_ADVICE_NORMAL,
@@ -13,9 +13,9 @@ index 4ea2f13..6aa1b12 100644
 +    };
 +
      // Helpers for getting default parameters
+     // TODO: update API to start accepting pointers to params structs (https://github.com/ggml-org/llama.cpp/discussions/9172)
      LLAMA_API struct llama_model_params          llama_model_default_params(void);
-     LLAMA_API struct llama_context_params        llama_context_default_params(void);
-@@ -545,6 +551,10 @@ extern "C" {
+@@ -561,6 +567,10 @@ extern "C" {
  
      LLAMA_API void llama_model_free(struct llama_model * model);
  
@@ -26,31 +26,11 @@ index 4ea2f13..6aa1b12 100644
      LLAMA_API struct llama_context * llama_init_from_model(
                       struct llama_model * model,
              struct llama_context_params   params);
-diff --git a/src/llama-mmap.h b/src/llama-mmap.h
-index 4c1afcc..cb7bcdc 100644
---- a/src/llama-mmap.h
-+++ b/src/llama-mmap.h
-@@ -1,5 +1,7 @@
- #pragma once
- 
-+#include "llama.h"
-+
- #include <cstdint>
- #include <memory>
- #include <utility>
-@@ -56,6 +58,7 @@ struct llama_mmap {
-     size_t size() const;
-     void * addr() const;
- 
-+    bool advise(enum llama_mmap_advice advice);
-     void unmap_fragment(size_t first, size_t last);
- 
-     static const bool SUPPORTED;
 diff --git a/src/llama-mmap.cpp b/src/llama-mmap.cpp
-index 56df61d..14a49a3 100644
+index a73c051..0f22979 100644
 --- a/src/llama-mmap.cpp
 +++ b/src/llama-mmap.cpp
-@@ -683,6 +683,46 @@
+@@ -922,6 +922,46 @@ llama_mmap::~llama_mmap() = default;
  size_t llama_mmap::size() const { return pimpl->size; }
  void * llama_mmap::addr() const { return pimpl->addr; }
  
@@ -96,25 +76,32 @@ index 56df61d..14a49a3 100644
 +
  void llama_mmap::unmap_fragment(size_t first, size_t last) { pimpl->unmap_fragment(first, last); }
  
- #ifdef _POSIX_MAPPED_FILES
-diff --git a/src/llama-model.h b/src/llama-model.h
-index 8667af0..155055b 100644
---- a/src/llama-model.h
-+++ b/src/llama-model.h
-@@ -782,6 +782,8 @@ struct llama_model {
+ #if defined(_POSIX_MEMLOCK_RANGE) || defined(_WIN32)
+diff --git a/src/llama-mmap.h b/src/llama-mmap.h
+index 39715bf..f7b4ac0 100644
+--- a/src/llama-mmap.h
++++ b/src/llama-mmap.h
+@@ -1,5 +1,7 @@
+ #pragma once
  
-     bool has_tensor_overrides() const;
- 
-+    bool mmap_advise(enum llama_mmap_advice advice);
++#include "llama.h"
 +
-     const struct ggml_tensor * get_tensor(const char * name) const;
+ #include <cstdint>
+ #include <memory>
+ #include <utility>
+@@ -56,6 +58,7 @@ struct llama_mmap {
+     size_t size() const;
+     void * addr() const;
  
-     float get_rope_freq_base (const llama_cparams & cparams, int il) const;
++    bool advise(enum llama_mmap_advice advice);
+     void unmap_fragment(size_t first, size_t last);
+ 
+     static const bool SUPPORTED;
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index 00c6d9a..ab8a145 100644
+index 72ad1b0..e40ac0e 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
-@@ -2319,6 +2319,14 @@ bool llama_model::has_tensor_overrides() const {
+@@ -3043,6 +3043,14 @@ bool llama_model::has_tensor_overrides() const {
      return pimpl->has_tensor_overrides;
  }
  
@@ -127,9 +114,9 @@ index 00c6d9a..ab8a145 100644
 +}
 +
  const ggml_tensor * llama_model::get_tensor(const char * name) const {
-     auto it = tensors_by_name.find(name);
-     if (it == tensors_by_name.end()) {
-@@ -2957,6 +2965,13 @@ void llama_model_free(llama_model * model) {
+     auto it = std::find_if(tensors_by_name.begin(), tensors_by_name.end(),
+             [name](const std::pair<std::string, ggml_tensor *> & it) {
+@@ -3786,6 +3794,13 @@ void llama_model_free(llama_model * model) {
      delete model;
  }
  
@@ -143,20 +130,33 @@ index 00c6d9a..ab8a145 100644
  int32_t llama_model_n_ctx_train(const llama_model * model) {
      return model->hparams.n_ctx_train;
  }
+diff --git a/src/llama-model.h b/src/llama-model.h
+index 62fbda6..334cbcf 100644
+--- a/src/llama-model.h
++++ b/src/llama-model.h
+@@ -1079,6 +1079,8 @@ struct llama_model {
+ 
+     bool has_tensor_overrides() const;
+ 
++    bool mmap_advise(enum llama_mmap_advice advice);
++
+     const struct ggml_tensor * get_tensor(const char * name) const;
+ 
+     // the RoPE of a layer, used by both the model graph and the K-shift
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index 614e2d8..c89d067 100644
+index a904026..0438795 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -18,6 +18,8 @@
+@@ -27,6 +27,8 @@
  #include <algorithm>
  #include <cstddef>
  #include <cinttypes>
 +#include <cstdlib>
 +#include <cstring>
+ #include <deque>
  #include <exception>
  #include <memory>
- #include <filesystem>
-@@ -955,6 +957,15 @@ public:
+@@ -1070,6 +1072,15 @@ public:
  
      server_context_impl() {
          mtmd_helper_log_set(common_log_default_callback, nullptr);
@@ -172,7 +172,7 @@ index 614e2d8..c89d067 100644
      }
  
      ~server_context_impl() {
-@@ -978,6 +989,9 @@ private:
+@@ -1094,6 +1105,9 @@ private:
  
      common_params params_base;
  
@@ -182,7 +182,7 @@ index 614e2d8..c89d067 100644
      // note: keep these alive - they determine the lifetime of the model, context, etc.
      common_init_result_ptr llama_init;
  
-@@ -3352,6 +3366,14 @@ private:
+@@ -3997,6 +4011,14 @@ private:
                      if (slot.state == SLOT_STATE_STARTED) {
                          slot.stats.update_prompt_start();
  
@@ -197,7 +197,7 @@ index 614e2d8..c89d067 100644
                          slot.state = SLOT_STATE_PROCESSING_PROMPT;
  
                          SLT_TRC(slot, "new prompt, n_ctx_slot = %d, n_keep = %d, task.n_tokens = %d\n",
-@@ -4172,6 +4191,14 @@ private:
+@@ -4824,6 +4846,14 @@ private:
                  GGML_ASSERT(slot.task->need_sampling());
  
                  // prompt evaluated for next-token prediction

@@ -1,21 +1,17 @@
-# Mix of
-# https://github.com/Steven0351/nix-darwin-dotfiles/blob/d0ef9ecb05551ac74a7a70b58b321358473c3a91/derivations/otf-apple.nix#L12
-# https://github.com/wkj9893/dotfiles/blob/b20353b7d399dee89a4ae7cf6e5d77ee356ea496/overlays/apple-font.nix#L17
-
 {
   stdenvNoCC,
   fetchurl,
-  p7zip,
+  _7zz,
 }:
 
 stdenvNoCC.mkDerivation {
   pname = "otf-apple";
   version = "1.0";
 
-  src = [
+  srcs = [
     (fetchurl {
       url = "https://devimages-cdn.apple.com/design/resources/download/SF-Pro.dmg";
-      sha256 = "sha256-qQlPDem3idc1RO5Q/FKgiE1Kn3/PYt5Sl04yBPOnSmI=";
+      sha256 = "sha256-sn/mYi8fqWpwfHPcpmZtQ5w1sxLVsdR+DimA5hjrSyg=";
     })
     (fetchurl {
       url = "https://devimages-cdn.apple.com/design/resources/download/SF-Mono.dmg";
@@ -23,7 +19,7 @@ stdenvNoCC.mkDerivation {
     })
     (fetchurl {
       url = "https://devimages-cdn.apple.com/design/resources/download/SF-Compact.dmg";
-      sha256 = "sha256-LIkAOWe+WaaGeqXeEgZjUtmmtEt4XPK5/4jvDXf/KPw=";
+      sha256 = "sha256-byQRcYdqhBdNS5m69Gm6+z+OJFTOoSPYULM/H7D3D18=";
     })
     (fetchurl {
       url = "https://devimages-cdn.apple.com/design/resources/download/NY.dmg";
@@ -31,16 +27,38 @@ stdenvNoCC.mkDerivation {
     })
   ];
 
-  buildInputs = [ p7zip ];
-  sourceRoot = "./Library/Fonts";
-  preUnpack = "mkdir fonts";
-  unpackCmd = ''
-    7z x $curSrc
-    find . -name "*.pkg" -exec 7z x {} \;
-    find . -name "Payload~" -exec 7z x {} \;
+  nativeBuildInputs = [ _7zz ];
+
+  dontConfigure = true;
+  dontBuild = true;
+
+  unpackPhase = ''
+    runHook preUnpack
+
+    mkdir extracted
+
+    for dmg in $srcs; do
+      dir="extracted/$(basename "$dmg")"
+      mkdir -p "$dir"
+
+      (
+        cd "$dir"
+        7zz x -y "$dmg"
+        7zz x -y -tXar "$(find . -name '*.pkg' -print -quit)"
+        7zz x -y -tgzip "$(find . -name Payload -print -quit)"
+        7zz x -y Payload~
+      )
+    done
+
+    runHook postUnpack
   '';
+
   installPhase = ''
-    find . -name '*.ttf' -exec install -m444 -Dt $out/share/fonts/truetype {} \;
-    find . -name '*.otf' -exec install -m444 -Dt $out/share/fonts/opentype {} \;
+    runHook preInstall
+
+    find extracted -name '*.ttf' -exec install -m444 -Dt $out/share/fonts/truetype {} \;
+    find extracted -name '*.otf' -exec install -m444 -Dt $out/share/fonts/opentype {} \;
+
+    runHook postInstall
   '';
 }

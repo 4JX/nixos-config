@@ -225,12 +225,6 @@ with pkgs.gnomeExtensions;
   }
 
   {
-    package = window-gestures;
-    enable = false;
-    dconfSettings = { };
-  }
-
-  {
     package = easyeffects-preset-selector;
     enable = false;
     dconfSettings = { };

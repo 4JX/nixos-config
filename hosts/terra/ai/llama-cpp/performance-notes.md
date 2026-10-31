@@ -26,6 +26,40 @@ memory when all model tensors are allocated instead of file-backed.
 
 ## Established results
 
+### Upstream status and patch refresh (2026-12-01)
+
+The updated flake selects llama.cpp 1.1.0 and Linux 7.3.6. Both local
+patches were refreshed against that llama.cpp source. The build failure was
+an include-context mismatch: upstream added `<deque>` after `<cinttypes>` in
+`tools/server/server-context.cpp`. The other hunks had applied with offsets
+and, in several cases, fuzz. The refreshed patches apply with `--fuzz=0`
+and no offsets; their added code and phase-switch behavior are unchanged.
+The CUDA-enabled Nix package build completed successfully, with all 58
+enabled package tests passing, including `test-llama-mmap`.
+
+Keep the workaround for now. Linux 7.3.6 and the upstream `master`
+`mm/filemap.c` inspected on this date still return immediately when normal
+mmap readahead exceeds `MMAP_LOTSAMISS`, without a sequential recovery path.
+The upstream discussion now has a matching reproducer and proposed fixes:
+
+- [Regression report, November 5](https://lore.kernel.org/all/20261105192517.228523-1-tracekotae@gmail.com/).
+- [Proposed recovery and review thread](https://lore-kernel.gnuweeb.org/linux-mm/20261113062446.193820-1-gopalmalaviya53@gmail.com/T/).
+- [Selected kernel source](https://raw.githubusercontent.com/gregkh/linux/v7.3.6/mm/filemap.c).
+- [Current mainline source](https://raw.githubusercontent.com/torvalds/linux/master/mm/filemap.c).
+
+The follow-up testing identifies `9b0fcac3cfe7` (excluding retried faults
+from mmap hits) as the reproducing commit; the earlier `0b9c0aeba938`
+accounting change alone did not reproduce it. Review also found excessive
+readahead on short random runs in the proposed recovery, so a posted patch
+is not sufficient evidence to remove this workaround.
+
+Upstream llama.cpp has gained lazy per-tensor mmap ranges and prefetching,
+including `POSIX_MADV_RANDOM` for marked lazy ranges. These do not replace
+the local sequential-prefill/normal-generation policy or repair the kernel
+cutoff. The local whole-mapping phase advice overrides lazy-range advice;
+models using that feature need separate performance validation. No new
+inference benchmark or service activation was performed for this refresh.
+
 ### Whole-file sequential mmap advice fixes cold prompt paging
 
 llama.cpp already called `posix_fadvise(POSIX_FADV_SEQUENTIAL)`, but on Linux

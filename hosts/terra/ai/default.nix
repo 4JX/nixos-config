@@ -140,7 +140,7 @@ in
 
     curl
     jq
-    nvtopPackages.nvidia
+    nvtop
 
     # Launch the HuggingFaceModelDownloader Web UI with the
     # correct model directory already configured.

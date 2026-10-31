@@ -1,8 +1,8 @@
 diff --git a/src/llama-mmap.cpp b/src/llama-mmap.cpp
-index 56df61d..e76f437 100644
+index 02e4ede..a73c051 100644
 --- a/src/llama-mmap.cpp
 +++ b/src/llama-mmap.cpp
-@@ -497,6 +497,19 @@ struct llama_mmap::impl {
+@@ -723,6 +723,19 @@ struct llama_mmap::impl {
              throw std::runtime_error(format("mmap failed: %s", strerror(errno)));
          }
  
